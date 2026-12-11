@@ -27,21 +27,27 @@ public class KoRound implements Serializable {
     }
 
     public void generateMatches(List<TourneyTeam> teams) {
-        for (int i = 0; i < teams.size() / 4; i++) {
-            TourneyKoMatch match = new TourneyKoMatch(Arrays.asList(teams.get(4 * i), teams.get(4 * i + 1), teams.get(4 * i + 2), teams.get(4 * i + 3)));
-            matchesTodo.add(match);
-            if (rematch)
-                matchesTodo.add(new TourneyKoMatch(teams, match));
+        int matchCount = matchCount(teams.size());
+        int start = 0;
+        for (int i = 0; i < matchCount; i++) {
+            int size = teams.size() / matchCount + (i < teams.size() % matchCount ? 1 : 0);
+            addMatches(teams.subList(start, start + size));
+            start += size;
         }
 
         Collections.shuffle(this.matchesTodo);
     }
 
-    public void generateFinal(List<TourneyTeam> teams) {
+    static int matchCount(int teamCount) {
+        return (teamCount + 3) / 4;
+    }
+
+    private void addMatches(List<TourneyTeam> teams) {
         TourneyKoMatch match = new TourneyKoMatch(teams);
         matchesTodo.add(match);
-        if (rematch)
+        if (rematch) {
             matchesTodo.add(new TourneyKoMatch(teams, match));
+        }
     }
 
     public void matchPlayed(TourneyKoMatch match) {
@@ -58,7 +64,7 @@ public class KoRound implements Serializable {
             return null;
         }
         List<TourneyTeam> qualifiedTeams = new LinkedList<>();
-        List<TourneyKoMatch> matches = matchesDone.stream().filter(m -> m.getTeams() != null).collect(Collectors.toList());
+        List<TourneyKoMatch> matches = matchesDone.stream().filter(m -> !m.getTeams().isEmpty()).collect(Collectors.toList());
         for (TourneyKoMatch match : matches) {
             if (rematch && match.getRematch() == null) {
                 continue;

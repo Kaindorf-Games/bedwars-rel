@@ -1067,9 +1067,58 @@ public class Game {
                                 ImmutableMap.of("team", team.getDisplayName() + ChatColor.GREEN))));
     }
 
+    public void joinTournamentLobby(Player player, TourneyTeam tournamentTeam) {
+        if (this.match == null || this.state != GameState.WAITING || tournamentTeam.getGame() != this
+                || !player.isOnline() || player.isDead()) {
+            return;
+        }
+
+        Team team = this.getTeam(tournamentTeam.getTeamColor());
+        if (team == null) {
+            return;
+        }
+        Game currentGame = BedwarsRel.getInstance().getGameManager().getGameOfPlayer(player);
+        if (currentGame == this && this.getPlayerTeam(player) == team) {
+            return;
+        }
+        if (currentGame != null) {
+            if (currentGame != this && (currentGame.getState() == GameState.RUNNING || currentGame.getMatch() != null)) {
+                return;
+            }
+            currentGame.playerLeave(player, false);
+        }
+
+        if (this.playerJoins(player, true)) {
+            this.playerJoinTeam(player, team);
+            if (this.getPlayerTeam(player) != team) {
+                this.playerLeave(player, false);
+            }
+        }
+    }
+
+    static boolean teleportToTournamentLobby(Player player, Location lobby) {
+        if (lobby == null || lobby.getWorld() == null) {
+            return false;
+        }
+        return isAtLobbySpawn(player.getLocation(), lobby)
+                || (player.teleport(lobby.clone()) && isAtLobbySpawn(player.getLocation(), lobby));
+    }
+
+    private static boolean isAtLobbySpawn(Location location, Location lobby) {
+        return lobby.getWorld().equals(location.getWorld())
+                && lobby.getBlockX() == location.getBlockX()
+                && lobby.getBlockY() == location.getBlockY()
+                && lobby.getBlockZ() == location.getBlockZ();
+    }
+
     public boolean playerJoins(final Player p) {
+        return this.playerJoins(p, false);
+    }
+
+    private boolean playerJoins(final Player p, boolean tournamentLobby) {
 
         if (this.state == GameState.STOPPED
+                || (this.match != null && this.state == GameState.WAITING && !tournamentLobby)
                 || (this.state == GameState.RUNNING && !BedwarsRel.getInstance().spectationEnabled())) {
             if (this.cycle instanceof BungeeGameCycle) {
                 ((BungeeGameCycle) this.cycle).sendBungeeMessage(p,
@@ -1103,6 +1152,15 @@ public class Game {
             return false;
         }
 
+        PlayerStorage tournamentStorage = null;
+        if (tournamentLobby) {
+            tournamentStorage = new PlayerStorage(p);
+            tournamentStorage.store();
+            if (!teleportToTournamentLobby(p, this.getLobby())) {
+                return false;
+            }
+        }
+
         BedwarsRel.getInstance().getGameManager().addGamePlayer(p, this);
         if (BedwarsRel.getInstance().statisticsEnabled()) {
             // load statistics
@@ -1114,11 +1172,15 @@ public class Game {
 
         // add player settings
         this.addPlayerSettings(p);
+        PlayerSettings settings = this.getPlayerSettings(p);
 
         new BukkitRunnable() {
 
             @Override
             public void run() {
+                if (Game.this.getPlayerSettings(p) != settings) {
+                    return;
+                }
                 for (Player playerInGame : Game.this.getPlayers()) {
                     playerInGame.hidePlayer(p);
                     p.hidePlayer(playerInGame);
@@ -1132,26 +1194,20 @@ public class Game {
             this.displayMapInfo(p);
         } else {
 
-            PlayerStorage storage = this.addPlayerStorage(p);
-            storage.store();
+            PlayerStorage storage = tournamentStorage;
+            if (storage == null) {
+                storage = this.addPlayerStorage(p);
+                storage.store();
+            } else {
+                this.playerStorages.put(p, storage);
+            }
             storage.clean();
 
-            if (!BedwarsRel.getInstance().isBungee()) {
+            if (tournamentStorage == null && !BedwarsRel.getInstance().isBungee()) {
                 final Location location = this.getPlayerTeleportLocation(p);
                 if (!p.getLocation().equals(location)) {
-                    this.getPlayerSettings(p).setTeleporting(true);
-                    if (BedwarsRel.getInstance().isBungee()) {
-                        new BukkitRunnable() {
-
-                            @Override
-                            public void run() {
-                                p.teleport(location);
-                            }
-
-                        }.runTaskLater(BedwarsRel.getInstance(), 10L);
-                    } else {
-                        p.teleport(location);
-                    }
+                    settings.setTeleporting(true);
+                    p.teleport(location);
                 }
             }
 
@@ -1161,8 +1217,10 @@ public class Game {
 
                 @Override
                 public void run() {
-                    Game.this.setPlayerGameMode(p);
-                    Game.this.setPlayerVisibility(p);
+                    if (Game.this.getPlayerSettings(p) == settings) {
+                        Game.this.setPlayerGameMode(p);
+                        Game.this.setPlayerVisibility(p);
+                    }
                 }
 
             }.runTaskLater(BedwarsRel.getInstance(), 15L);
@@ -1175,7 +1233,7 @@ public class Game {
                 }
             }
 
-            if (!this.isAutobalanceEnabled()) {
+            if (this.match != null || !this.isAutobalanceEnabled()) {
                 this.freePlayers.add(p);
             } else {
                 Team team = this.getLowestTeam();
@@ -1805,13 +1863,29 @@ public class Game {
     }
 
     public boolean stop() {
-        this.match = null;
+        if (this.match != null) {
+            TourneyMatch stoppedMatch = this.match;
+            this.match = null;
+            stoppedMatch.setAborted(true);
+            stoppedMatch.setGame(null);
+            for (TourneyTeam team : stoppedMatch.getTeams()) {
+                if (team.getGame() == this) {
+                    team.setGame(null);
+                }
+                team.getStatistics().removeIf(statistic -> statistic.getMatch() == stoppedMatch);
+            }
+        }
         if (this.state == GameState.STOPPED) {
             return false;
         }
 
         this.isStopping = true;
 
+        if (this.gameLobbyCountdown != null) {
+            this.gameLobbyCountdown.cancel();
+            this.gameLobbyCountdown = null;
+        }
+        this.cycle.cancelGameOver();
         this.stopWorkers();
         this.clearProtections();
 
@@ -1821,6 +1895,8 @@ public class Game {
             BedwarsRel.getInstance().getBugsnag().notify(e);
             e.printStackTrace();
         }
+        this.cycle.setEndGameRunning(false);
+        this.disableLeave = false;
         this.resetRegion();
         this.state = GameState.STOPPED;
         this.updateSigns();

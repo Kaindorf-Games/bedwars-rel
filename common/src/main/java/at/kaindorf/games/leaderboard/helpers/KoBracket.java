@@ -1,8 +1,6 @@
 package at.kaindorf.games.leaderboard.helpers;
 
-import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.TourneyKoMatch;
-import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.rounds.KoRound;
 import lombok.Data;
 
@@ -35,9 +33,7 @@ public class KoBracket implements Serializable {
         if (koRound.getMatchesDone() != null && koRound.getMatchesTodo() != null) {
             List<TourneyKoMatch> matches = Stream.concat(koRound.getMatchesDone().stream(), koRound.getMatchesTodo().stream()).collect(Collectors.toList());
             for (TourneyKoMatch match : matches) {
-                if (isFinal && Tournament.getInstance().isRematchFinal() && match.getRematch() == null) {
-                    continue;
-                } else if (Tournament.getInstance().isRematchKo() && match.getRematch() == null) {
+                if (koRound.isRematch() && match.getRematch() == null) {
                     continue;
                 }
 

@@ -1,7 +1,6 @@
 package at.kaindorf.games.tournament.models;
 
 import at.kaindorf.games.tournament.rounds.KoRound;
-import org.bukkit.Bukkit;
 
 import java.util.List;
 
@@ -43,6 +42,6 @@ public class TourneyKoMatch extends TourneyMatch {
         if (rematch != null) {
             return "KoStage Rematch: " + rematch;
         }
-        return "KoStage: " + teams.stream().map(TourneyTeam::getName).reduce((t1, t2) -> t1 + " " + t2).get();
+        return "KoStage: " + teams.stream().map(TourneyTeam::getName).reduce((t1, t2) -> t1 + " " + t2).orElse("");
     }
 }

@@ -44,12 +44,13 @@ public class KoLeaderboard extends LeaderboardBase implements Serializable {
         this.koStage = new LinkedList<>();
 
         if ((state == CurrentState.KO_STAGE || state == CurrentState.TRANSITION) && koStage != null) {
-            Set<Integer> rounds = koStage.getKoRounds().keySet().stream().map(k -> k * -1).collect(Collectors.toSet());
+            List<Integer> rounds = koStage.getKoRounds().keySet().stream()
+                    .sorted(Comparator.reverseOrder()).collect(Collectors.toList());
 
             int matches = 1;
             for (Integer round : rounds) {
-                KoRound koRound = koStage.getKoRounds().get(round * -1);
-                this.koStage.add(new KoBracket(round * -1, matches, koRound, matches == 1, koStage.getQualifiedForNextRound()));
+                KoRound koRound = koStage.getKoRounds().get(round);
+                this.koStage.add(new KoBracket(round, matches, koRound, matches == 1, koStage.getQualifiedForNextRound()));
                 matches *= 2;
             }
         }

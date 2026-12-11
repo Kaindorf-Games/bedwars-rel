@@ -22,9 +22,7 @@ public class TourneyGameStatistic {
     this.win = win;
     this.extraPoints = extraPoints;
 
-    if(id > currentId) {
-      currentId = id;
-    }
+    currentId = Math.max(currentId, id + 1);
   }
 
   public void setWin() {

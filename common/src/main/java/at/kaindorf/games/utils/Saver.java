@@ -3,6 +3,7 @@ package at.kaindorf.games.utils;
 import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.TourneyProperties;
 import at.kaindorf.games.tournament.models.*;
+import at.kaindorf.games.tournament.rounds.KoStage;
 import lombok.SneakyThrows;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -44,7 +45,7 @@ public class Saver {
 
   // used when the Tournament is Stopped
   @SneakyThrows
-  public static void saveCurrentState(CurrentState currentState, List<TourneyMatch> matchesToDO, List<TourneyMatch> matchesDone, int qualifiedTeams, boolean rematchKo, boolean rematchFinal, List<TourneyTeam> teams, List<TourneyGroup> groups) {
+  public static void saveCurrentState(CurrentState currentState, List<TourneyMatch> matchesToDO, List<TourneyMatch> matchesDone, int qualifiedTeams, boolean rematchKo, boolean rematchFinal, List<TourneyTeam> teams, List<TourneyGroup> groups, KoStage koStage) {
 
     YamlConfiguration yml = new YamlConfiguration();
     yml.set("state", currentState.toString());
@@ -52,6 +53,11 @@ public class Saver {
     yml.set("config.rematchFinal", rematchFinal);
     yml.set("config.rematchKo", rematchKo);
     yml.set("config.qualifiedTeams", qualifiedTeams);
+    if (koStage != null) {
+      yml.set("config.koRoundRematch", koStage.currentKoRound().isRematch());
+      yml.set("config.koRoundsRemaining", koStage.getCreatedKoRounds() - koStage.getCurrentKoRound());
+      yml.set("config.koRoundQualifiers", koStage.getQualifiedForNextRound());
+    }
 
     if (currentState == CurrentState.GROUP_STAGE) {
       for (TourneyGroup group : groups) {

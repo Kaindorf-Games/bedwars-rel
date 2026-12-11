@@ -790,7 +790,10 @@ public final class Utils {
     Map<String, Object> map = new HashMap<>();
     map.put("id", match.getId());
     map.put("teams", match.getTeams().stream().map(TourneyTeam::getId).collect(Collectors.toList()));
-    map.put("group", match.getGroup().getId());
+    TourneyGroup group = match.getGroup();
+    if (group != null) {
+      map.put("group", group.getId());
+    }
     map.put("round", match.getRound());
     return map;
   }

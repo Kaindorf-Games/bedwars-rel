@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 public abstract class GameCycle {
 
     private boolean endGameRunning = false;
+    private GameOverTask gameOverTask;
     private Game game = null;
 
     public GameCycle(Game game) {
@@ -35,7 +36,7 @@ public abstract class GameCycle {
     }
 
     public void checkGameOver() {
-        if (!BedwarsRel.getInstance().isEnabled()) {
+        if (!BedwarsRel.getInstance().isEnabled() || this.game.getState() != GameState.RUNNING || this.game.isStopping()) {
             return;
         }
 
@@ -75,6 +76,16 @@ public abstract class GameCycle {
 
     public void setEndGameRunning(boolean running) {
         this.endGameRunning = running;
+        if (!running) {
+            this.gameOverTask = null;
+        }
+    }
+
+    void cancelGameOver() {
+        if (this.gameOverTask != null) {
+            this.gameOverTask.cancel();
+            this.gameOverTask = null;
+        }
     }
 
     public abstract void onGameEnds();
@@ -444,8 +455,8 @@ public abstract class GameCycle {
 
         this.getGame().getPlayingTeams().clear();
 
-        GameOverTask gameOver = new GameOverTask(this, delay, winner);
-        gameOver.runTaskTimer(BedwarsRel.getInstance(), 0L, 20L);
+        this.gameOverTask = new GameOverTask(this, delay, winner);
+        this.gameOverTask.runTaskTimer(BedwarsRel.getInstance(), 0L, 20L);
     }
 
     private void sendTeamDeadMessage(Team deathTeam) {

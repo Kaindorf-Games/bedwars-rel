@@ -4,6 +4,7 @@ import at.kaindorf.games.BedwarsRel;
 import at.kaindorf.games.commands.BaseCommand;
 import at.kaindorf.games.commands.arguments.CommandArgument;
 import at.kaindorf.games.commands.arguments.ManyInt;
+import at.kaindorf.games.game.Game;
 import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.*;
 import at.kaindorf.games.tournament.rounds.GroupStage;
@@ -140,13 +141,10 @@ public class SkipMatchCommand extends BaseCommand {
   }
 
   private void stopRunningMatch(TourneyMatch match) {
-    if(match.getGame() != null) {
-      match.getGame().stop();
-      match.getGame().run(null);
-      match.setGame(null);
-    }
-    if(match.getTeams() != null) {
-      match.getTeams().forEach(team -> team.setGame(null));
+    Game game = match.getGame();
+    if (game != null) {
+      game.stop();
+      game.run(null);
     }
   }
 

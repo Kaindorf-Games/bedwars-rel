@@ -17,6 +17,7 @@ import java.io.BufferedReader;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.util.*;
+import java.util.stream.Stream;
 
 public class Loader {
 
@@ -89,7 +90,7 @@ public class Loader {
 
       boolean rematchFinal = yaml.getBoolean("config.rematchFinal");
       Tournament.getInstance().setRematchFinal(rematchFinal);
-      boolean rematch = yaml.getBoolean("config.rematch");
+      boolean rematch = yaml.getBoolean("config.rematchKo", yaml.getBoolean("config.rematch"));
       Tournament.getInstance().setRematchKo(rematch);
       int qualifiedTeams = yaml.getInt("config.qualifiedTeams");
       Tournament.getInstance().setQualifiedTeams(qualifiedTeams);
@@ -102,12 +103,8 @@ public class Loader {
       }
 
       GroupStage groupStage = new GroupStage();
-      KoStage koStage = new KoStage(qualifiedTeams, rematch, rematchFinal);
-      boolean rematchKoRound = rematch;
-      if (Tournament.getInstance().getTeams().size() <= 4) {
-        rematchKoRound = rematchFinal;
-      }
-      KoRound koRound = new KoRound(null, rematchKoRound);
+      KoStage koStage = new KoStage(yaml.getInt("config.koRoundQualifiers", 2), rematch, rematchFinal);
+      KoRound koRound = new KoRound(null, yaml.getBoolean("config.koRoundRematch"));
 
       // load MatchesDone
       if(yaml.isConfigurationSection("matchesDone")) {
@@ -126,7 +123,7 @@ public class Loader {
       }
 
       // load MatchesToDo
-      for (String key : yaml.getConfigurationSection("matchesToDo").getKeys(false)) {
+      for (String key : sectionKeys(yaml, "matchesToDo")) {
         ConfigurationSection matchSection = yaml.getConfigurationSection("matchesToDo." + key);
         if (state == CurrentState.GROUP_STAGE) {
           TourneyGroupMatch match = new TourneyGroupMatch(matchSection.getInt("id"), Tournament.getInstance().getTeamsPerId(matchSection.getIntegerList("teams")), matchSection.getInt("round"));
@@ -138,30 +135,36 @@ public class Loader {
       }
 
       // find the rematch if required
-      if(state == CurrentState.KO_STAGE) {
+      if (state == CurrentState.KO_STAGE) {
         for(TourneyKoMatch match : koRound.getMatchesTodo()) {
           match.findRematch(koRound);
         }
         for(TourneyKoMatch match : koRound.getMatchesDone()) {
           match.findRematch(koRound);
         }
+
+        int teamCount = (int) Stream.concat(koRound.getMatchesTodo().stream(), koRound.getMatchesDone().stream())
+            .flatMap(match -> match.getTeams().stream()).map(TourneyTeam::getId).distinct().count();
+        int remaining = yaml.getInt("config.koRoundsRemaining", koStage.remainingRoundsForTeamCount(teamCount));
+        koRound.setRematch(yaml.getBoolean("config.koRoundRematch", remaining == 0 ? rematchFinal : rematch));
+        koStage.addKoRound(koRound);
+        koStage.startKoRound();
+        koStage.addRemainingRounds(remaining);
       }
 
-      koStage.addKoRound(koRound);
-      koStage.startKoRound();
-      if(state == CurrentState.GROUP_STAGE) {
-        Tournament.getInstance().setGroupStage(groupStage);
-      } else {
-        Tournament.getInstance().setKoStage(koStage);
-      }
+      Tournament.getInstance().setGroupStage(groupStage);
+      Tournament.getInstance().setKoStage(state == CurrentState.KO_STAGE ? koStage : null);
       return state;
     }
     return null;
   }
 
   private static void addTeamStatisticToTeam(ConfigurationSection matchSection, TourneyMatch match) {
-    for (String teamKey : matchSection.getConfigurationSection("teamStats").getKeys(false)) {
-      ConfigurationSection section = matchSection.getConfigurationSection("teamStats." + teamKey);
+    for (TourneyTeam team : match.getTeams()) {
+      ConfigurationSection section = matchSection.getConfigurationSection("teamStats.team_" + team.getId());
+      if (section == null) {
+        continue;
+      }
 
       TourneyGameStatistic statistics = new TourneyGameStatistic(
           section.getInt("id"),
@@ -172,14 +175,13 @@ public class Loader {
           section.getInt("extraPoints")
       );
 
-      TourneyTeam team = Tournament.getInstance().getTeamPerId(Integer.parseInt(teamKey.split("_")[1]));
       team.addStatistic(statistics);
     }
   }
 
   @SneakyThrows
   private static void loadGroups(YamlConfiguration yaml) {
-    Set<String> groupKeys = yaml.getConfigurationSection("groups").getKeys(false);
+    Set<String> groupKeys = sectionKeys(yaml, "groups");
     for (String groupKey : groupKeys) {
       ConfigurationSection section = yaml.getConfigurationSection("groups." + groupKey);
       String name = section.getString("name");
@@ -190,7 +192,7 @@ public class Loader {
 
   @SneakyThrows
   private static void loadTeams(YamlConfiguration yaml, String path, String groupName) {
-    Set<String> teamKeys = yaml.getConfigurationSection(path + "teams").getKeys(false);
+    Set<String> teamKeys = sectionKeys(yaml, path + "teams");
     for (String teamKey : teamKeys) {
       ConfigurationSection section = yaml.getConfigurationSection(path + "teams." + teamKey);
       String name = section.getString("name");
@@ -202,11 +204,16 @@ public class Loader {
 
   @SneakyThrows
   private static void loadPlayers(YamlConfiguration yaml, String path, String teamName) {
-    Set<String> playerKeys = yaml.getConfigurationSection(path + "players").getKeys(false);
+    Set<String> playerKeys = sectionKeys(yaml, path + "players");
     for (String playerKey : playerKeys) {
       ConfigurationSection section = yaml.getConfigurationSection(path + "players." + playerKey);
       Tournament.getInstance().addPlayer(section.getInt("id"), section.getString("uuid"), teamName, section.getInt("kills"), section.getInt("destroyedBeds"));
     }
+  }
+
+  private static Set<String> sectionKeys(ConfigurationSection parent, String path) {
+    ConfigurationSection section = parent.getConfigurationSection(path);
+    return section == null ? Collections.emptySet() : section.getKeys(false);
   }
 
 }

@@ -79,14 +79,14 @@ public class GroupStage {
         List<TourneyTeam> teams = Tournament.getInstance().getTeams();
         List<TourneyGroup> groups = Tournament.getInstance().getGroups();
 
-        if (teams.size() <= 1) {
+        if (teams.isEmpty()) {
             return;
         }
 
 
         int anzGroups = (int) Math.ceil(teams.size() / (double) groupSize);
         // remove the possibility that a group contains only one team
-        while (teams.size() / anzGroups < 2) {
+        while (anzGroups > 1 && teams.size() / anzGroups < 2) {
             anzGroups--;
         }
 

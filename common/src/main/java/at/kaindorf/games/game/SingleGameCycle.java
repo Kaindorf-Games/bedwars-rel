@@ -112,6 +112,7 @@ public class SingleGameCycle extends GameCycle {
         if (this.getGame().getMatch() != null) {
             TourneyMatch match = this.getGame().getMatch();
             this.getGame().setMatch(null);
+            match.setGame(null);
 
             // move match to done
             if (!match.isAborted()) {

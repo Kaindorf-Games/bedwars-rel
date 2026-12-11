@@ -3,6 +3,7 @@ package at.kaindorf.games.tournament.models;
 import at.kaindorf.games.game.Game;
 import lombok.Data;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -16,11 +17,9 @@ public class TourneyMatch {
   protected static int currentId = 0;
 
   public TourneyMatch(List<TourneyTeam> teams, int id) {
-    this.teams = teams;
+    this.teams = new ArrayList<>(teams);
     this.id = id;
-    if(id > currentId) {
-      currentId = id;
-    }
+    currentId = Math.max(currentId, id + 1);
 
     // randomize order of the teams
     // otherwise teams are mostly in the same bedwars team

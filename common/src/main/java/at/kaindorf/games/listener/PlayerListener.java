@@ -9,6 +9,8 @@ import at.kaindorf.games.game.Team;
 import at.kaindorf.games.shop.NewItemShop;
 import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.TourneyPlayer;
+import at.kaindorf.games.tournament.models.TourneyTeam;
+import org.bukkit.Bukkit;
 import at.kaindorf.games.utils.ChatWriter;
 import at.kaindorf.games.utils.NameTagHandler;
 import at.kaindorf.games.villager.MerchantCategory;
@@ -616,10 +618,25 @@ public class PlayerListener extends BaseListener {
     public void onJoin(PlayerJoinEvent je) {
 
         final Player player = je.getPlayer();
-        if (BedwarsRel.getInstance().getMode() == BedwarsRel.Mode.TOURNAMENT && Tournament.getInstance().getPlayers() != null) {
-            Optional<TourneyPlayer> tp = Tournament.getInstance().getPlayers().stream().filter(p -> p.getUuid().equalsIgnoreCase(String.valueOf(player.getUniqueId()))).findFirst();
-            if (tp.isPresent() && tp.get().getTeam() != null) {
-                NameTagHandler.getInstance().addTagToPlayer(player, tp.get().getTeam().getShortname());
+        boolean joinsThroughTournament = false;
+        if (BedwarsRel.getInstance().getMode() == BedwarsRel.Mode.TOURNAMENT) {
+            Tournament tournament = Tournament.getInstance();
+            Optional<TourneyPlayer> participant = tournament.getPlayers().stream()
+                    .filter(p -> p.getUuid().equalsIgnoreCase(player.getUniqueId().toString())).findFirst();
+            if (participant.isPresent() && participant.get().getTeam() != null) {
+                TourneyTeam team = participant.get().getTeam();
+                participant.get().setPlayer(player);
+                NameTagHandler.getInstance().addTagToPlayer(player, team.getShortname());
+                joinsThroughTournament = tournament.isTournamentRunning();
+                if (joinsThroughTournament && team.getGame() != null) {
+                    Bukkit.getScheduler().runTask(BedwarsRel.getInstance(), () -> {
+                        Game arena = team.getGame();
+                        if (arena != null && tournament.isTournamentRunning()
+                                && !tournament.isHardStop() && !tournament.isSoftStop()) {
+                            arena.joinTournamentLobby(player, team);
+                        }
+                    });
+                }
             }
         }
 
@@ -645,7 +662,7 @@ public class PlayerListener extends BaseListener {
             if (game != null) {
                 if (game.getMainLobby() != null) {
                     player.teleport(game.getMainLobby());
-                } else {
+                } else if (!joinsThroughTournament) {
                     game.playerJoins(player);
                 }
                 return;
@@ -654,6 +671,9 @@ public class PlayerListener extends BaseListener {
 
         if (BedwarsRel.getInstance().isBungee()) {
             je.setJoinMessage(null);
+            if (joinsThroughTournament) {
+                return;
+            }
             final Game firstGame = games.get(0);
 
             if (firstGame.getState() == GameState.STOPPED && player.hasPermission("bw.setup")) {

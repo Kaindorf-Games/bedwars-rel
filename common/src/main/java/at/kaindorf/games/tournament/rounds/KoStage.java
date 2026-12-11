@@ -4,13 +4,13 @@ import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.models.TourneyTeam;
 import lombok.Data;
-import org.bukkit.Bukkit;
 
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Data
@@ -39,24 +39,33 @@ public class KoStage implements Serializable {
         koRounds.put(createdKoRounds, koRound);
     }
 
-    private List<TourneyTeam> getWinnerOfCurrentKoRound() {
-        return koRounds.get(currentKoRound).getWinnersOfCurrentKoRound(qualifiedForNextRound);
-    }
-
-    public void nextKoRound() {
-        List<TourneyTeam> teams = getWinnerOfCurrentKoRound();
-
-        // it was a final
-        if (!koRounds.containsKey(currentKoRound + 1)) {
-            teams = currentKoRound().getMatchesDone().get(0).getTeams();
-            TourneyTeam winner = Tournament.getInstance().findWinner(teams, currentKoRound().getMatchesDone().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList()));
-            Tournament.getInstance().announceWinner(winner);
+    public void nextKoRound(List<TourneyTeam> activeTeams) {
+        KoRound round = currentKoRound();
+        Set<Integer> activeTeamIds = activeTeams.stream().map(TourneyTeam::getId).collect(Collectors.toSet());
+        if (currentKoRound == createdKoRounds) {
+            List<TourneyMatch> played = round.getMatchesDone().stream()
+                    .filter(match -> !match.getTeams().isEmpty()).collect(Collectors.toList());
+            List<TourneyTeam> finalists = played.isEmpty() ? Collections.emptyList() : played.get(0).getTeams().stream()
+                    .filter(team -> activeTeamIds.contains(team.getId())).collect(Collectors.toList());
             this.finished = true;
+            Tournament tournament = Tournament.getInstance();
+            if (finalists.isEmpty()) {
+                tournament.finish();
+            } else {
+                tournament.announceWinner(tournament.findWinner(finalists, played));
+            }
             return;
         }
 
-        currentKoRound++;
-        koRounds.get(currentKoRound).generateMatches(teams);
+        List<TourneyTeam> teams = round.getWinnersOfCurrentKoRound(qualifiedForNextRound);
+        teams.removeIf(team -> !activeTeamIds.contains(team.getId()));
+        if (teams.size() <= 4) {
+            koRounds.keySet().removeIf(number -> number > currentKoRound + 1);
+            createdKoRounds = currentKoRound + 1;
+            koRounds.put(createdKoRounds, new KoRound(round, rematchFinal));
+        }
+        startKoRound();
+        currentKoRound().generateMatches(teams);
     }
 
     public void startKoRound() {
@@ -64,32 +73,31 @@ public class KoStage implements Serializable {
     }
 
     public void generateKoStage(List<TourneyTeam> teams) {
-        int teamsRemaining = teams.size();
-        if (teamsRemaining <= 4) {
-            KoRound finalRound = new KoRound(null, rematchFinal);
-            finalRound.generateFinal(teams);
-            addKoRound(finalRound);
-            startKoRound();
-            return;
-        }
-
-        KoRound firstKoRound = new KoRound(null, rematch);
-        firstKoRound.generateMatches(teams);
-        addKoRound(firstKoRound);
-
-        KoRound lastKoRound = firstKoRound;
-        teamsRemaining = teamsRemaining / 4 * qualifiedForNextRound;
-        while (teamsRemaining >= 4) {
-            if (teamsRemaining == 4) {
-                lastKoRound = new KoRound(lastKoRound, rematchFinal);
-            } else {
-                lastKoRound = new KoRound(lastKoRound, rematch);
-            }
-            addKoRound(lastKoRound);
-            teamsRemaining = teamsRemaining / 4 * qualifiedForNextRound;
-        }
-
-        // start Ko Stage Mode
+        KoRound firstRound = new KoRound(null, teams.size() <= 4 ? rematchFinal : rematch);
+        firstRound.generateMatches(teams);
+        addKoRound(firstRound);
         startKoRound();
+        addRemainingRounds(remainingRoundsForTeamCount(teams.size()));
+    }
+
+    public int remainingRoundsForTeamCount(int teamCount) {
+        int remaining = 0;
+        while (teamCount > 4) {
+            int nextTeamCount = KoRound.matchCount(teamCount) * qualifiedForNextRound;
+            if (nextTeamCount >= teamCount) {
+                break;
+            }
+            teamCount = nextTeamCount;
+            remaining++;
+        }
+        return remaining;
+    }
+
+    public void addRemainingRounds(int remaining) {
+        KoRound previous = koRounds.get(createdKoRounds);
+        for (int i = 1; i <= remaining; i++) {
+            previous = new KoRound(previous, i == remaining ? rematchFinal : rematch);
+            addKoRound(previous);
+        }
     }
 }
