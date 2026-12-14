@@ -53,7 +53,7 @@ public class ShowMatchesToDoCommand extends BaseCommand {
     if (Tournament.getInstance().getCurrentState() == CurrentState.GROUP_STAGE) {
       matches = gs.getMatchesToDo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList());
     } else if (Tournament.getInstance().getCurrentState() == CurrentState.KO_STAGE) {
-      matches = ks.currentKoRound().getMatchesTodo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList());
+      matches = ks.getCurrentKoRound().getMatchesTodo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList());
     } else {
       sender.sendMessage(ChatColor.RED + BedwarsRel._l("tourney.errors.tournamentintrans"));
       return true;

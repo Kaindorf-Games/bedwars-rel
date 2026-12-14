@@ -8,11 +8,17 @@ import at.kaindorf.games.events.TournamentStartEvent;
 import at.kaindorf.games.game.GameState;
 import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.TourneyProperties;
+import at.kaindorf.games.tournament.models.CurrentState;
 import at.kaindorf.games.tournament.models.TourneyMatch;
+import at.kaindorf.games.tournament.models.structure.TournamentStructure;
 import at.kaindorf.games.utils.ChatWriter;
+import com.google.gson.Gson;
+import org.apache.commons.lang3.StringUtils;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 
+import java.io.File;
+import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,16 +37,9 @@ public class StartTournamentCommand extends BaseCommand implements ICommand {
 
     if(!this.checkIfTournamentCanBeStarted(sender)) return true;
 
-    int groupStageRounds = 1, qualifiedTeams = 0, groupSize = 0;
-    boolean rematchKo = false, rematchFinal = false;
-
+    TournamentStructure structure = null;
     try {
-      groupSize = Integer.parseInt(args.get(0));
-      groupStageRounds = Integer.parseInt(args.get(1));
-      qualifiedTeams = Integer.parseInt(args.get(2));
-      rematchKo = Boolean.parseBoolean(args.get(3));
-      rematchFinal = Boolean.parseBoolean(args.get(4));
-      validateInput(groupStageRounds, qualifiedTeams, groupSize, groupStageRounds);
+      structure = validateInput(args.get(0));
     } catch (Exception e) {
       sender.sendMessage(ChatColor.RED + e.getMessage());
       return true;
@@ -48,24 +47,14 @@ public class StartTournamentCommand extends BaseCommand implements ICommand {
 
     resetTournament();
 
-    boolean res = Tournament.getInstance().generateGroupMatches(groupSize, groupStageRounds);
-    if(!res) {
-      sender.sendMessage(ChatColor.RED + BedwarsRel._l("tourney.errors.generationgroupfailed"));
-    }
-
-    sender.sendMessage(ChatColor.GREEN + BedwarsRel._l("tourney.info.started"));
-
-    Tournament.getInstance().setQualifiedTeams(qualifiedTeams);
-    Tournament.getInstance().setRematchFinal(rematchFinal);
-    Tournament.getInstance().setRematchKo(rematchKo);
-    TournamentStartEvent event = new TournamentStartEvent(qualifiedTeams, rematchKo, rematchFinal);
+    Tournament.getInstance().setTournamentStructure(structure);
+    TournamentStartEvent event = new TournamentStartEvent();
     BedwarsRel.getInstance().getServer().getPluginManager().callEvent(event);
-
     return true;
   }
 
   private boolean checkIfTournamentCanBeStarted(CommandSender sender) {
-    if(Tournament.getInstance().getTeams().size() == 0) {
+    if(Tournament.getInstance().getAllTeams().isEmpty()) {
       sender.sendMessage(ChatColor.YELLOW + BedwarsRel._l("tourney.errors.addteamsfirst"));
       return false;
     }
@@ -78,12 +67,33 @@ public class StartTournamentCommand extends BaseCommand implements ICommand {
     return true;
   }
 
-  private void validateInput(int rounds, int qualifiedTeams, int groupSize, int groupStageRounds) throws Exception {
-    if(rounds <= 0 || qualifiedTeams <=0 || groupSize < 2 || groupStageRounds < 1)
+  private TournamentStructure parseTournamentStructure(File file) throws Exception {
+    if(!file.exists())
+      throw new Exception(BedwarsRel._l("tourney.errors.filenotfound"));
+
+    Gson gson = new Gson();
+
+    try (FileReader reader = new FileReader(file)) {
+      return gson.fromJson(reader, TournamentStructure.class);
+    } catch (Exception e) {
+      throw new Exception(BedwarsRel._l("tourney.errors.invalidfile"));
+    }
+  }
+
+  private TournamentStructure validateInput(String fileName) throws Exception {
+    if(StringUtils.isBlank(fileName))
       throw new Exception(BedwarsRel._l("tourney.errors.invalidinput"));
 
-    if(BedwarsRel.getInstance().getGameManager().getGames().stream().filter(g -> g.getState() != GameState.STOPPED).map(g -> g.getTeams().size()).noneMatch(s -> s >= groupSize))
+    File tournamentFile = new File(getPlugin().getDataFolder()+"/tournament/", fileName);
+
+    TournamentStructure tournamentStructure = parseTournamentStructure(tournamentFile);
+
+    Integer maxGameSize = tournamentStructure.maxGameSize();
+
+    if(BedwarsRel.getInstance().getGameManager().getGames().stream().filter(g -> g.getState() != GameState.STOPPED).map(g -> g.getTeams().size()).noneMatch(s -> s >= maxGameSize))
       throw new Exception(BedwarsRel._l("tourney.errors.nomapwithsize"));
+
+    return tournamentStructure;
   }
 
   private void resetTournament() {
@@ -93,33 +103,29 @@ public class StartTournamentCommand extends BaseCommand implements ICommand {
     }
 
     Tournament.getInstance().getGroups().clear();
-    Tournament.getInstance().getTeams().forEach(t -> t.setGroup(null));
-
-    // set stop to false
-    Tournament.getInstance().setHardStop(false);
-    Tournament.getInstance().setSoftStop(false);
+    Tournament.getInstance().getAllTeams().forEach(t -> t.setGroup(null));
 
     // reset groupstage and kostage
     Tournament.getInstance().setKoStage(null);
     Tournament.getInstance().setGroupStage(null);
     TourneyMatch.resetId();
 
+    // reset tournament structure
+    Tournament.getInstance().setTournamentStructure(null);
+    Tournament.getInstance().setCurrentState(CurrentState.KO_STAGE_INIT);
+
     // reset remove All statistics
-    Tournament.getInstance().getTeams().forEach(t -> t.getStatistics().clear());
+    Tournament.getInstance().getAllTeams().forEach(t -> t.getStatistics().clear());
   }
 
   @Override
   public String[] getArguments() {
-    return new String[]{"groupSize<int>","groupStageRounds<int>","qualifiedTeams<int>", "rematchKo<bool>", "rematchFinal<bool>"};
+    return new String[]{"fileName<str>"};
   }
 
   @Override
   public CommandArgument[] getNewArguments() {
-    return new CommandArgument[]{new CommandArgument("groupSize", Integer.class),
-    new CommandArgument("groupStageRounds", Integer.class),
-    new CommandArgument("qualifiedTeams", Integer.class),
-    new CommandArgument("rematchKo", Boolean.class),
-    new CommandArgument("rematchFinal", Boolean.class)};
+    return new CommandArgument[]{new CommandArgument("fileName", String.class)};
   }
 
   @Override

@@ -4,6 +4,7 @@ import at.kaindorf.games.tournament.models.TourneyKoMatch;
 import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.models.TourneyTeam;
 import at.kaindorf.games.tournament.models.TourneyTeamSorter;
+import at.kaindorf.games.tournament.models.structure.KoStageRoundStructure;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -17,20 +18,25 @@ public class KoRound implements Serializable {
     private List<TourneyKoMatch> matchesTodo;
     private List<TourneyKoMatch> matchesDone;
     private transient KoRound dependsOn;
-    private boolean rematch;
+    private KoStageRoundStructure roundStructure;
 
-    public KoRound(KoRound dependsOn, boolean rematch) {
+    public KoRound(KoRound dependsOn, KoStageRoundStructure roundStructure) {
         this.matchesTodo = new LinkedList<>();
         this.matchesDone = new LinkedList<>();
         this.dependsOn = dependsOn;
-        this.rematch = rematch;
+        this.roundStructure = roundStructure;
     }
 
     public void generateMatches(List<TourneyTeam> teams) {
-        int matchCount = matchCount(teams.size());
+        int matchCount = roundStructure.getNumberOfIndividualGames();
+
+        if(roundStructure.isShuffleTeams()) {
+            Collections.shuffle(teams);
+        }
+
         int start = 0;
         for (int i = 0; i < matchCount; i++) {
-            int size = teams.size() / matchCount + (i < teams.size() % matchCount ? 1 : 0);
+            int size = roundStructure.getTeamsPerGame();
             addMatches(teams.subList(start, start + size));
             start += size;
         }
@@ -38,14 +44,10 @@ public class KoRound implements Serializable {
         Collections.shuffle(this.matchesTodo);
     }
 
-    static int matchCount(int teamCount) {
-        return (teamCount + 3) / 4;
-    }
-
     private void addMatches(List<TourneyTeam> teams) {
         TourneyKoMatch match = new TourneyKoMatch(teams);
         matchesTodo.add(match);
-        if (rematch) {
+        if (roundStructure.isRematch()) {
             matchesTodo.add(new TourneyKoMatch(teams, match));
         }
     }
@@ -56,17 +58,20 @@ public class KoRound implements Serializable {
     }
 
     public boolean isFinished() {
-        return matchesTodo.size() == 0;
+        return matchesTodo.isEmpty();
     }
 
-    public List<TourneyTeam> getWinnersOfCurrentKoRound(int qualifiedForNextKoRound) {
-        if (!isFinished()) {
-            return null;
-        }
+    public boolean isFinal() {
+        return roundStructure.isFinal();
+    }
+
+    private List<TourneyTeam> getWinnersOfCurrentKoRound() throws Exception {
+        int qualifiedForNextKoRound = roundStructure.isFinal() ? 1 : roundStructure.getTeamsProceedingPerGame();
+
         List<TourneyTeam> qualifiedTeams = new LinkedList<>();
         List<TourneyKoMatch> matches = matchesDone.stream().filter(m -> !m.getTeams().isEmpty()).collect(Collectors.toList());
         for (TourneyKoMatch match : matches) {
-            if (rematch && match.getRematch() == null) {
+            if (roundStructure.isRematch() && match.getRematch() == null) {
                 continue;
             }
             List<Integer> matchIds = new LinkedList<>();
@@ -115,5 +120,17 @@ public class KoRound implements Serializable {
         match = matchesDone.stream().filter(m -> m.getId() == id).findFirst();
         return match.orElse(null);
 
+    }
+
+    public List<TourneyTeam> findAdvancingTeams() throws Exception {
+        if(!isFinished()) {
+            throw new Exception("Ko Round is not finished!");
+        }
+        return getWinnersOfCurrentKoRound();
+    }
+
+
+    public List<String> getMaps() {
+        return roundStructure.getMaps();
     }
 }

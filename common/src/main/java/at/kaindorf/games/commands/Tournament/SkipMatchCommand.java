@@ -83,8 +83,8 @@ public class SkipMatchCommand extends BaseCommand {
       }
     } else if (Tournament.getInstance().getCurrentState() == CurrentState.KO_STAGE) {
       // remove matches from to do list
-      List<TourneyKoMatch> matches = new ArrayList<>(ks.currentKoRound().getMatchesTodo());
-      ks.currentKoRound().setMatchesTodo(new LinkedList<>());
+      List<TourneyKoMatch> matches = new ArrayList<>(ks.getCurrentKoRound().getMatchesTodo());
+      ks.getCurrentKoRound().setMatchesTodo(new LinkedList<>());
 
       // add skipped matches to done matches and add Statistics object to each team
       for (TourneyKoMatch match : matches) {
@@ -92,7 +92,7 @@ public class SkipMatchCommand extends BaseCommand {
           stopRunningMatch(match);
         }
         match.getTeams().forEach(team -> team.addStatistic(new TourneyGameStatistic(TourneyGameStatistic.currentId++, match, 0, 0, false,0)));
-        ks.currentKoRound().addDoneMatch(match);
+        ks.getCurrentKoRound().addDoneMatch(match);
       }
     } else {
       sender.sendMessage(ChatColor.RED + BedwarsRel._l("tourney.errors.tournamentintrans"));
@@ -121,8 +121,8 @@ public class SkipMatchCommand extends BaseCommand {
       verifyIfMatchIsRunning(gs.getMatchesToDo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList()), id, sender);
     } else if (gs.isFinished() && ks != null) {
       // removes match from to do list
-      Optional<TourneyKoMatch> match = ks.currentKoRound().getMatchesTodo().stream().filter(m ->m.getId() == id).findFirst();
-      ks.currentKoRound().setMatchesTodo(ks.currentKoRound().getMatchesTodo().stream().filter(m -> m.getId() != id).collect(Collectors.toList()));
+      Optional<TourneyKoMatch> match = ks.getCurrentKoRound().getMatchesTodo().stream().filter(m ->m.getId() == id).findFirst();
+      ks.getCurrentKoRound().setMatchesTodo(ks.getCurrentKoRound().getMatchesTodo().stream().filter(m -> m.getId() != id).collect(Collectors.toList()));
 
       if (!match.isPresent()) {
         sendMatchDoesNotExist(sender, id);
@@ -132,9 +132,9 @@ public class SkipMatchCommand extends BaseCommand {
         }
 
         match.get().getTeams().forEach(team -> team.addStatistic(new TourneyGameStatistic(TourneyGameStatistic.currentId++, match.get(), 0, 0, false, 0)));
-        ks.currentKoRound().addDoneMatch(match.get()); // add skipped match to done matches and add Statistics object to each team
+        ks.getCurrentKoRound().addDoneMatch(match.get()); // add skipped match to done matches and add Statistics object to each team
       }
-      verifyIfMatchIsRunning(ks.currentKoRound().getMatchesTodo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList()), id, sender);
+      verifyIfMatchIsRunning(ks.getCurrentKoRound().getMatchesTodo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList()), id, sender);
     } else {
       sender.sendMessage(ChatColor.RED + BedwarsRel._l("tourney.errors.tournamentintrans"));
     }

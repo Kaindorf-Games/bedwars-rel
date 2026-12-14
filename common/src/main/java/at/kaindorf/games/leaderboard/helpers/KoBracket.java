@@ -33,7 +33,7 @@ public class KoBracket implements Serializable {
         if (koRound.getMatchesDone() != null && koRound.getMatchesTodo() != null) {
             List<TourneyKoMatch> matches = Stream.concat(koRound.getMatchesDone().stream(), koRound.getMatchesTodo().stream()).collect(Collectors.toList());
             for (TourneyKoMatch match : matches) {
-                if (koRound.isRematch() && match.getRematch() == null) {
+                if (koRound.getRoundStructure().isRematch() && match.getRematch() == null) {
                     continue;
                 }
 

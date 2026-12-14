@@ -1,0 +1,44 @@
+{
+  "groupStage": null,
+  "koStage": [
+    {
+      "round": 1,
+      "number_of_individual_games": 4,
+      "teams_per_game": 8,
+      "teams_proceeding_per_game": 6,
+      "shuffle_teams:": true,
+      "rematch": false,
+      "maps": [
+        "road_8_1",
+        "road_8_2",
+        "road_8_3",
+        "road_8_4"
+      ]
+    },
+    {
+      "round": 2,
+      "number_of_individual_games": 4,
+      "teams_per_game": 6,
+      "teams_proceeding_per_game": 1,
+      "shuffle_teams:": true,
+      "rematch": false,
+      "maps": [
+        "castles_6_1",
+        "castles_6_2",
+        "castles_6_3",
+        "castles_6_4"
+      ]
+    },
+    {
+      "round": 3,
+      "number_of_individual_games": 1,
+      "teams_per_game": 4,
+      "is_final": true,
+      "shuffle_teams:": true,
+      "rematch": false,
+      "maps": [
+        "dream_4_1"
+      ]
+    }
+  ]
+}

@@ -40,7 +40,7 @@ public class KoLeaderboard extends LeaderboardBase implements Serializable {
     }
 
     public void setStages(List<TourneyGroup> groups, KoStage koStage, CurrentState state) {
-        this.groupStageQualifiedTeams = Tournament.getInstance().getQualifiedTeams();
+        /* this.groupStageQualifiedTeams = Tournament.getInstance().getQualifiedTeams();
         this.koStage = new LinkedList<>();
 
         if ((state == CurrentState.KO_STAGE || state == CurrentState.TRANSITION) && koStage != null) {
@@ -62,7 +62,7 @@ public class KoLeaderboard extends LeaderboardBase implements Serializable {
             }
         }
 
-        updateDataToLeaderboard(this);
+        updateDataToLeaderboard(this);*/
     }
 
 }

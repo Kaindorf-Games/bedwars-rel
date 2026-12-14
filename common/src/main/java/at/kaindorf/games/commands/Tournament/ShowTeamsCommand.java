@@ -28,7 +28,7 @@ public class ShowTeamsCommand extends BaseCommand implements ICommand {
       return false;
     }
 
-    if (Tournament.getInstance().getTeams().size() == 0) {
+    if (Tournament.getInstance().getAllTeams().size() == 0) {
       sender.sendMessage(ChatColor.RED + BedwarsRel._l("tourney.errors.teamsnotfound"));
       return true;
     }
@@ -50,7 +50,7 @@ public class ShowTeamsCommand extends BaseCommand implements ICommand {
   }
 
   private String buildChatOutput() {
-    List<TourneyTeam> teams = Tournament.getInstance().getTeams();
+    List<TourneyTeam> teams = Tournament.getInstance().getAllTeams();
     for (TourneyTeam team : teams) {
       for (TourneyPlayer player : team.getPlayers()) {
         if (player.getPlayer() == null) {

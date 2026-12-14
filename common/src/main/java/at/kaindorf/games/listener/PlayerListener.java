@@ -631,8 +631,7 @@ public class PlayerListener extends BaseListener {
                 if (joinsThroughTournament && team.getGame() != null) {
                     Bukkit.getScheduler().runTask(BedwarsRel.getInstance(), () -> {
                         Game arena = team.getGame();
-                        if (arena != null && tournament.isTournamentRunning()
-                                && !tournament.isHardStop() && !tournament.isSoftStop()) {
+                        if (arena != null && tournament.isTournamentRunning()) {
                             arena.joinTournamentLobby(player, team);
                         }
                     });

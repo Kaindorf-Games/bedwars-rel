@@ -876,14 +876,9 @@ public class BedwarsRel extends JavaPlugin {
         // Tournament Commands
         this.tourneyCommands.add(new TournamentHelpCommand(this));
         this.tourneyCommands.add(new AddTournamentTeamsCommand(this));
-        this.tourneyCommands.add(new ClearTournamentCommand(this));
-        this.tourneyCommands.add(new SaveTourneyEntitiesCommand(this));
         this.tourneyCommands.add(new ShowTeamsCommand(this));
         this.tourneyCommands.add(new ShowGroupsCommand(this));
-        this.tourneyCommands.add(new LoadTourneyEntitiesCommand(this));
         this.tourneyCommands.add(new StartTournamentCommand(this));
-        this.tourneyCommands.add(new StopTournamentCommand(this));
-        this.tourneyCommands.add(new ContinueStoppedTournamentCommand(this));
         this.tourneyCommands.add(new TeamPauseCommand(this));
         this.tourneyCommands.add(new TeamNoPauseCommand(this));
         this.tourneyCommands.add(new RemoveTourneyTeamCommand(this));
@@ -895,6 +890,8 @@ public class BedwarsRel extends JavaPlugin {
         this.tourneyCommands.add(new LANSetTeamSizeCommand(this));
         this.tourneyCommands.add(new LANJoinTeamCommand(this));
         this.tourneyCommands.add(new LANLeaveTeamCommand(this));
+        this.tourneyCommands.add(new ProceedFromUserWaitCommand(this));
+        this.tourneyCommands.add(new ShowCurrentTournamentStateCommand(this));
         this.getCommand("tourney").setExecutor(executor);
 
         if (this.isDevMode) {

@@ -10,14 +10,15 @@ import at.kaindorf.games.game.Game;
 import at.kaindorf.games.game.GameState;
 import at.kaindorf.games.statistics.PlayerStatistic;
 import at.kaindorf.games.tournament.models.*;
+import at.kaindorf.games.tournament.models.structure.TournamentStructure;
 import at.kaindorf.games.tournament.rounds.GroupStage;
 import at.kaindorf.games.tournament.rounds.KoStage;
-import at.kaindorf.games.utils.Loader;
 import at.kaindorf.games.utils.NameTagHandler;
 import at.kaindorf.games.utils.Pair;
-import at.kaindorf.games.utils.Saver;
 import com.google.common.collect.ImmutableMap;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.SneakyThrows;
 import net.md_5.bungee.api.ChatColor;
 import org.bukkit.Bukkit;
@@ -37,9 +38,16 @@ public class Tournament {
   private KoStage koStage;
   private GroupStage groupStage;
 
-  private boolean softStop, hardStop;
-  private int qualifiedTeams;
-  private boolean rematchKo, rematchFinal;
+  @Getter
+  @Setter
+  private boolean proceedFromUserWait = false;
+
+  @Setter
+  private TournamentStructure tournamentStructure;
+
+  @Getter
+  @Setter
+  private CurrentState currentState;
 
   private int lanTeamSizes = 2;
 
@@ -51,38 +59,17 @@ public class Tournament {
   }
 
   private List<TourneyGroup> groups;
-  private List<TourneyTeam> teams;
+  private List<TourneyTeam> allTeams;
   private List<TourneyPlayer> players;
+
+  private List<TourneyTeam> remainingTeams;
 
   private Tournament() {
     this.groups = new LinkedList<>();
-    this.teams = new ArrayList<>();
+    this.allTeams = new ArrayList<>();
     this.players = new ArrayList<>();
-
-    loadSaves();
-  }
-
-  public void loadSaves() {
-    Bukkit.getLogger().info("Loading Tournament Saves ...");
-    try {
-      // load Teams
-      for (Map<String, String> team : Loader.loadSavedTeams()) {
-        addTeam(team.get("name"), team.get("shortname"));
-      }
-
-      // load Player
-      for (Map<String, String> playerMap : Loader.loadSavedPlayers()) {
-        addPlayer(
-            playerMap.get("uuid"),
-            playerMap.get("teamName"),
-            Integer.parseInt(playerMap.get("kills")),
-            Integer.parseInt(playerMap.get("destroyedBeds")));
-      }
-    } catch (TournamentEntityExistsException | TournamentEntityMissingException ex) {
-      Bukkit.getLogger().log(Level.SEVERE, ex.getMessage());
-      this.clear();
-    }
-
+    this.remainingTeams = new ArrayList<>();
+    this.currentState = CurrentState.NOT_STARTED; // skip group stage => TODO: Implement Group Stage
   }
 
   public void addGroup(String name) throws TournamentEntityExistsException {
@@ -107,14 +94,14 @@ public class Tournament {
   }
 
   public TourneyTeam addTeam(int id, String name, String shortname, String groupName) throws TournamentEntityExistsException {
-    Optional<TourneyTeam> optional = teams.stream().filter(t -> t.getName().equals(name)).findFirst();
+    Optional<TourneyTeam> optional = allTeams.stream().filter(t -> t.getName().equals(name)).findFirst();
     if (optional.isPresent()) {
       throw new TourneyTeamExistsException(name);
     }
     TourneyTeam team = new TourneyTeam(id, name, shortname);
 
     BedwarsRel.getInstance().getScoreboardManager();
-    teams.add(team);
+    allTeams.add(team);
     if (!groupName.isEmpty()) {
       this.getGroup(groupName).addTeam(team);
     }
@@ -150,55 +137,33 @@ public class Tournament {
   }
 
   private Optional<TourneyTeam> getTeam(String name) {
-    return teams.stream().filter(t -> t.getName().equals(name)).findFirst();
+    return allTeams.stream().filter(t -> t.getName().equals(name)).findFirst();
   }
 
   public void clear() {
     this.players.clear();
-    this.teams.clear();
+    this.allTeams.clear();
     this.groups.clear();
     NameTagHandler.getInstance().clearAllTags();
     TourneyTeam.usedShortNames.clear();
-
-    this.hardStop = false;
-    this.softStop = false;
   }
 
   public void show() {
-    String ts = teams.stream().map(TourneyTeam::getName).reduce((g1, g2) -> g1 + ", " + g2).orElse("-");
+    String ts = allTeams.stream().map(TourneyTeam::getName).reduce((g1, g2) -> g1 + ", " + g2).orElse("-");
     String ps = players.stream().map(TourneyPlayer::getUuid).reduce((g1, g2) -> g1 + ", " + g2).orElse("-");
 
     Bukkit.getLogger().info("Teams: " + ts);
     Bukkit.getLogger().info("Players: " + ps);
   }
 
-  @SneakyThrows
-  public void save() {
-    Saver.clear();
-    Saver.saveTeams(this.teams);
-    Saver.savePlayers(this.players);
+  public void generateNewRoundKoMatches(List<TourneyTeam> teams) throws Exception {
+    if (koStage == null) {
+      koStage = new KoStage(tournamentStructure);
+    }
+    koStage.generateNewRoundOfKoStage(teams);
   }
 
-
-  public boolean generateGroupMatches(int groupSize, int groupStageRounds) {
-    groupStage = new GroupStage(groupSize, groupStageRounds);
-    return groupStage.getMatchesToDo().size() > 0;
-  }
-
-  public void generateKoMatches(List<TourneyTeam> teams, int qualifiedForNextKoRound, boolean rematch, boolean rematchFinal) {
-    koStage = new KoStage(qualifiedForNextKoRound, rematch, rematchFinal);
-
-    koStage.generateKoStage(teams);
-  }
-
-  public void clearRunningTournament() {
-    finish();
-    stopTournamentGames();
-    this.koStage = null;
-    this.groupStage = null;
-  }
-
-  public void finish() {
+  private void finish() {
     BukkitTask task = BedwarsRel.getInstance().getGameLoopTask();
     if (task != null) {
       task.cancel();
@@ -206,11 +171,17 @@ public class Tournament {
     }
   }
 
-  public void announceWinner(TourneyTeam team) {
+  public void announceWinner() {
     finish();
+    if(remainingTeams.size() > 1) {
+      return;
+    }
+
+    TourneyTeam winnerTeam = remainingTeams.get(0);
+
     // add to tournament Win to playerstatistics
     if (BedwarsRel.getInstance().statisticsEnabled()) {
-      team.getPlayers().forEach(player -> {
+      winnerTeam.getPlayers().forEach(player -> {
         OfflinePlayer offlinePlayer = BedwarsRel.getInstance().getServer().getOfflinePlayer(UUID.fromString(player.getUuid()));
         PlayerStatistic winner = BedwarsRel.getInstance().getPlayerStatisticManager().getStatistic(offlinePlayer);
 
@@ -241,12 +212,12 @@ public class Tournament {
             BedwarsRel
                 .getInstance().getConfig().getDouble("titles.win.title-fade-out", 2.0);
 
-        showTitle.invoke(null, p, ChatColor.GOLD + team.getName() + " has won", titleFadeIn, titleStay, titleFadeOut);
+        showTitle.invoke(null, p, ChatColor.GOLD + winnerTeam.getName() + " has won", titleFadeIn, titleStay, titleFadeOut);
       }
     } catch (Exception e) {
       Bukkit.getLogger().log(Level.SEVERE, e.getMessage());
     }
-    Bukkit.getLogger().info("We have a Winner!!! - " + team.getName());
+    Bukkit.getLogger().info("We have a Winner!!! - " + winnerTeam.getName());
   }
 
   public boolean isTournamentRunning() {
@@ -258,27 +229,7 @@ public class Tournament {
   }
 
   public Optional<TourneyTeam> getTourneyTeamOfPlayer(Player player) {
-    return teams.stream().filter(t -> t.getPlayers().stream().map(p -> UUID.fromString(p.getUuid())).anyMatch(p -> p.compareTo(player.getUniqueId()) == 0)).findFirst();
-  }
-
-  private void saveCurrentState() {
-    if (groupStage != null && (!groupStage.isFinished() || koStage == null)) {
-      Saver.saveCurrentState(CurrentState.GROUP_STAGE,
-          groupStage.getMatchesToDo().stream().map(t -> (TourneyMatch) t).collect(Collectors.toList()),
-          groupStage.getMatchesDone().stream().map(t -> (TourneyMatch) t).collect(Collectors.toList()),
-          qualifiedTeams, rematchKo, rematchFinal, teams, groups, null);
-    } else if (koStage != null && !koStage.isFinished()) {
-      Saver.saveCurrentState(CurrentState.KO_STAGE,
-          koStage.currentKoRound().getMatchesTodo().stream().map(t -> (TourneyMatch) t).collect(Collectors.toList()),
-          koStage.currentKoRound().getMatchesDone().stream().map(t -> (TourneyMatch) t).collect(Collectors.toList()),
-          qualifiedTeams, rematchKo, rematchFinal, teams, null, koStage);
-    }
-  }
-
-  public void cancel() {
-    saveCurrentState();
-    finish();
-    stopTournamentGames();
+    return allTeams.stream().filter(t -> t.getPlayers().stream().map(p -> UUID.fromString(p.getUuid())).anyMatch(p -> p.compareTo(player.getUniqueId()) == 0)).findFirst();
   }
 
   private void stopTournamentGames() {
@@ -289,47 +240,19 @@ public class Tournament {
     }
   }
 
-  public void continueStoopedTournament() {
-    if (!TourneyProperties.currentStateFile.canRead()) {
-      return;
-    }
-    clear();
-    CurrentState state = Loader.loadTournamentState();
-    if (state == null) {
-      return;
-    }
-
-    TournamentStartEvent event = new TournamentStartEvent(qualifiedTeams, rematchKo, rematchFinal);
-    BedwarsRel.getInstance().getServer().getPluginManager().callEvent(event);
-  }
-
-  public List<TourneyTeam> getTeamsPerId(List<Integer> ids) {
-    List<TourneyTeam> matchedTeams = new ArrayList<>();
-
-    for (int id : ids) {
-      teams.stream().filter(team -> team.getId() == id).findFirst().ifPresent(matchedTeams::add);
-    }
-
-    return matchedTeams;
-  }
-
-  public TourneyTeam getTeamPerId(int id) {
-    return this.teams.stream().filter(t -> t.getId() == id).findFirst().get();
-  }
-
   public Optional<TourneyTeam> getTeamPerName(String name) {
-    return this.teams.stream().filter(t -> t.getName().equals(name)).findFirst();
+    return this.allTeams.stream().filter(t -> t.getName().equals(name)).findFirst();
   }
 
   public boolean deleteTourneyTeamByName(String name) {
-    Optional<TourneyTeam> optional = teams.stream().filter(t -> t.getName().equals(name)).findFirst();
+    Optional<TourneyTeam> optional = allTeams.stream().filter(t -> t.getName().equals(name)).findFirst();
 
     if (!optional.isPresent()) {
       return false;
     }
 
     TourneyTeam team = optional.get();
-    this.teams.remove(team);
+    this.allTeams.remove(team);
     TourneyTeam.usedShortNames.remove(team.getShortname());
 
     // remove from the group
@@ -343,8 +266,8 @@ public class Tournament {
     if (groupStage != null) {
       matches.addAll(groupStage.getMatchesToDo());
     }
-    if (koStage != null && !koStage.isFinished()) {
-      matches.addAll(koStage.currentKoRound().getMatchesTodo());
+    if (koStage != null) {
+      matches.addAll(koStage.getCurrentKoRound().getMatchesTodo());
     }
 
     for(TourneyMatch match: matches) {
@@ -363,7 +286,7 @@ public class Tournament {
   }
 
   public boolean addPointsToTeam(String team, int points) {
-    Optional<TourneyTeam> optional = teams.stream().filter(t -> t.getName().equals(team)).findFirst();
+    Optional<TourneyTeam> optional = allTeams.stream().filter(t -> t.getName().equals(team)).findFirst();
 
     if (!optional.isPresent()) {
       return false;
@@ -412,26 +335,15 @@ public class Tournament {
     return winners.get(0).getFirst();
   }
 
-  public CurrentState getCurrentState() {
-    if (groupStage != null && !groupStage.isFinished()) {
-      return CurrentState.GROUP_STAGE;
-    } else if (koStage != null && !koStage.isFinished()) {
-      return CurrentState.KO_STAGE;
-    } else {
-      return CurrentState.TRANSITION;
-    }
-  }
-
   public void removeMissingTeams() throws Exception {
     if(groupStage != null || koStage != null) {
       throw new Exception(BedwarsRel._l("tourney.errors.tournamentalreadyrunning"));
     }
     this.identifyOnlinePlayers();
-    teams.removeIf(t -> t.numberOfPlayersOnline() == 0);
-
+    allTeams.removeIf(t -> t.numberOfPlayersOnline() == 0);
   }
 
   public void removeTeam(String name) {
-    this.teams.removeIf(t -> t.getName().equals(name));
+    this.allTeams.removeIf(t -> t.getName().equals(name));
   }
 }

@@ -4,7 +4,6 @@ import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.*;
 import lombok.Data;
 import lombok.SneakyThrows;
-import org.bukkit.Bukkit;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -76,7 +75,7 @@ public class GroupStage {
 
     @SneakyThrows
     private void generateGroupStage(int groupSize, int groupStageRounds) {
-        List<TourneyTeam> teams = Tournament.getInstance().getTeams();
+        List<TourneyTeam> teams = Tournament.getInstance().getAllTeams();
         List<TourneyGroup> groups = Tournament.getInstance().getGroups();
 
         if (teams.isEmpty()) {

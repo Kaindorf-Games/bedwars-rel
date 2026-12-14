@@ -119,7 +119,7 @@ public class SingleGameCycle extends GameCycle {
                 if (match instanceof TourneyGroupMatch) {
                     Tournament.getInstance().getGroupStage().matchPlayed((TourneyGroupMatch) match);
                 } else if (match instanceof TourneyKoMatch) {
-                    Tournament.getInstance().getKoStage().currentKoRound().matchPlayed((TourneyKoMatch) match);
+                    Tournament.getInstance().getKoStage().getCurrentKoRound().matchPlayed((TourneyKoMatch) match);
                 }
             }
 

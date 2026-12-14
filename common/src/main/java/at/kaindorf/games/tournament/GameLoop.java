@@ -7,11 +7,11 @@ import at.kaindorf.games.game.Team;
 import at.kaindorf.games.leaderboard.leaderboards.KoLeaderboard;
 import at.kaindorf.games.tournament.models.CurrentState;
 import at.kaindorf.games.tournament.models.TourneyGameStatistic;
-import at.kaindorf.games.tournament.models.TourneyGroupMatch;
 import at.kaindorf.games.tournament.models.TourneyKoMatch;
 import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.models.TourneyPlayer;
 import at.kaindorf.games.tournament.models.TourneyTeam;
+import at.kaindorf.games.tournament.models.structure.TournamentStructure;
 import at.kaindorf.games.tournament.rounds.GroupStage;
 import at.kaindorf.games.tournament.rounds.KoRound;
 import at.kaindorf.games.tournament.rounds.KoStage;
@@ -28,85 +28,80 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 public class GameLoop extends BukkitRunnable {
-    private static final int SOFT_STOP_GRACE_RUNS = 5;
-
-    private final int qualifiedTeams;
-    private final boolean rematchKo, rematchFinal;
     private final Tournament tournament;
-    private int stopCountdown = SOFT_STOP_GRACE_RUNS;
 
-    public GameLoop(int qualifiedTeams, boolean rematchKo, boolean rematchFinal) {
-        this.qualifiedTeams = qualifiedTeams;
-        this.rematchKo = rematchKo;
-        this.rematchFinal = rematchFinal;
+    public GameLoop() {
         this.tournament = Tournament.getInstance();
-    }
-
-    private boolean checkIfTournamentIsStopped() {
-        if (tournament.isHardStop()) {
-            tournament.cancel();
-            return true;
-        }
-        if (!tournament.isSoftStop()) {
-            stopCountdown = SOFT_STOP_GRACE_RUNS;
-            return false;
-        }
-        if (BedwarsRel.getInstance().getGameManager().getGames().stream()
-                .anyMatch(game -> game.getMatch() != null && game.getState() == GameState.RUNNING)) {
-            stopCountdown = SOFT_STOP_GRACE_RUNS;
-        } else if (stopCountdown == 0) {
-            tournament.cancel();
-        } else {
-            stopCountdown--;
-        }
-        return true;
     }
 
     @Override
     public void run() {
-        if (checkIfTournamentIsStopped()) {
-            return;
-        }
+        try  {
+            tournament.identifyOnlinePlayers();
+            GroupStage groupStage = tournament.getGroupStage();
+            KoStage koStage = tournament.getKoStage();
 
-        tournament.identifyOnlinePlayers();
-        GroupStage groupStage = tournament.getGroupStage();
-        KoStage koStage = tournament.getKoStage();
-        CurrentState state;
 
-        if (groupStage != null && !groupStage.isFinished()) {
-            List<TourneyGroupMatch> matches = groupStage.getMatchesToDo();
-            int firstRound = matches.stream().mapToInt(TourneyGroupMatch::getRound).min().getAsInt();
-            scheduleMatches(matches, getWaitingGames(), groupStage::matchPlayed,
-                    match -> !TourneyProperties.playInRounds || match.getRound() == firstRound);
-            state = CurrentState.GROUP_STAGE;
-        } else if (koStage != null) {
-            if (!koStage.isFinished()) {
-                KoRound round = koStage.currentKoRound();
-                if (round.isFinished()) {
-                    koStage.nextKoRound(tournament.getTeams());
-                } else {
-                    scheduleKoRound(round, getWaitingGames());
-                }
+            CurrentState newState = tournament.getCurrentState();
+            switch(tournament.getCurrentState()) {
+                case NOT_STARTED:
+                    newState = CurrentState.KO_STAGE_INIT;
+                case WAIT_FOR_ADMIN:
+                    // wait until all players are ready, before proceeding to the next round
+                    if(tournament.isProceedFromUserWait()) {
+                        newState = CurrentState.KO_STAGE_NEW_ROUND;
+                    }
+                    break;
+                case GROUP_STAGE_INIT:
+                case GROUP_STAGE:
+                case TRANSITION:
+                    throw new UnsupportedOperationException("No implemented yet"); // TODO: implement Group Stage
+                case KO_STAGE_INIT:
+                    tournament.setRemainingTeams(tournament.getAllTeams()); // we can do this because we skip group stage, normally find advancing teams from group stage
+                    newState = CurrentState.KO_STAGE_NEW_ROUND;
+                    break;
+                case KO_STAGE_NEW_ROUND:
+                    tournament.generateNewRoundKoMatches(tournament.getRemainingTeams());
+                    newState = CurrentState.KO_STAGE;
+                    break;
+                case KO_STAGE:
+                    KoRound currentKoRound = koStage.getCurrentKoRound();
+                    if(currentKoRound.isFinished()) {
+                        tournament.setRemainingTeams(currentKoRound.findAdvancingTeams());
+
+                        if(currentKoRound.isFinal()) {
+                            newState = CurrentState.END;
+                        } else {
+                            newState = CurrentState.WAIT_FOR_ADMIN;
+                        }
+                    } else {
+                        scheduleKoRound(currentKoRound, getWaitingGames(currentKoRound.getMaps()));
+                    }
+                    break;
+                case END:
+                    tournament.announceWinner(); // end gameloop and announce winner
+                    return;
             }
-            state = CurrentState.KO_STAGE;
-        } else if (groupStage != null) {
-            tournament.generateKoMatches(groupStage.getQualifiedTeamsForKoRound(qualifiedTeams), 2, rematchKo, rematchFinal);
-            state = CurrentState.TRANSITION;
-        } else {
-            tournament.finish();
-            return;
-        }
 
-        BedwarsRel plugin = BedwarsRel.getInstance();
-        if (plugin.isLeaderboardActive() && plugin.getActiveLeaderboard() instanceof KoLeaderboard) {
-            KoLeaderboard leaderboard = (KoLeaderboard) plugin.getActiveLeaderboard();
-            leaderboard.setStages(tournament.getGroups(), tournament.getKoStage(), state);
+            tournament.setCurrentState(newState);
+
+            /*
+            // TODO: reactivate Leaderboard
+            BedwarsRel plugin = BedwarsRel.getInstance();
+            if (plugin.isLeaderboardActive() && plugin.getActiveLeaderboard() instanceof KoLeaderboard) {
+                KoLeaderboard leaderboard = (KoLeaderboard) plugin.getActiveLeaderboard();
+                leaderboard.setStages(tournament.getGroups(), tournament.getKoStage(), tournament.getCurrentState());
+            }*/
+
+
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
-    private List<Game> getWaitingGames() {
-        List<Game> waitingGames = BedwarsRel.getInstance().getGameManager().getGames().stream()
-                .filter(game -> game.getMatch() == null && game.getState() == GameState.WAITING)
+    private List<Game> getWaitingGames(List<String> maps) {
+        List<Game> waitingGames = BedwarsRel.getInstance().getGameManager()
+                .getGames().stream().filter(game -> game.getMatch() == null && game.getState() == GameState.WAITING && maps.contains(game.getName()))
                 .collect(Collectors.toList());
         Collections.shuffle(waitingGames);
         return waitingGames;
