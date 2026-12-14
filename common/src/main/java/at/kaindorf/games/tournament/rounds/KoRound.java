@@ -1,5 +1,6 @@
 package at.kaindorf.games.tournament.rounds;
 
+import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.TourneyKoMatch;
 import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.models.TourneyTeam;
@@ -28,16 +29,21 @@ public class KoRound implements Serializable {
     }
 
     public void generateMatches(List<TourneyTeam> teams) {
-        int matchCount = roundStructure.getNumberOfIndividualGames();
-
-        if(roundStructure.isShuffleTeams()) {
-            Collections.shuffle(teams);
+        if (teams.size() > roundStructure.teamCapacity()) {
+            throw new IllegalArgumentException("Round " + roundStructure.getRound() + " has room for "
+                    + roundStructure.teamCapacity() + " teams, but received " + teams.size() + ".");
         }
 
+        List<TourneyTeam> entrants = new ArrayList<>(teams);
+        if (roundStructure.isShuffleTeams()) {
+            Collections.shuffle(entrants);
+        }
+
+        int matchCount = Math.min(roundStructure.getNumberOfIndividualGames(), entrants.size());
         int start = 0;
         for (int i = 0; i < matchCount; i++) {
-            int size = roundStructure.getTeamsPerGame();
-            addMatches(teams.subList(start, start + size));
+            int size = entrants.size() / matchCount + (i < entrants.size() % matchCount ? 1 : 0);
+            addMatches(entrants.subList(start, start + size));
             start += size;
         }
 
@@ -65,8 +71,8 @@ public class KoRound implements Serializable {
         return roundStructure.isFinal();
     }
 
-    private List<TourneyTeam> getWinnersOfCurrentKoRound() throws Exception {
-        int qualifiedForNextKoRound = roundStructure.isFinal() ? 1 : roundStructure.getTeamsProceedingPerGame();
+    private List<TourneyTeam> getWinnersOfCurrentKoRound(Set<Integer> activeTeamIds) {
+        int qualifiedForNextKoRound = roundStructure.getTeamsProceedingPerGame();
 
         List<TourneyTeam> qualifiedTeams = new LinkedList<>();
         List<TourneyKoMatch> matches = matchesDone.stream().filter(m -> !m.getTeams().isEmpty()).collect(Collectors.toList());
@@ -81,7 +87,9 @@ public class KoRound implements Serializable {
             }
             List<TourneyTeamSorter> ranking = new LinkedList<>();
             for (TourneyTeam team : match.getTeams()) {
-                ranking.add(new TourneyTeamSorter(team.getId(), team.getStatistics(), matchIds));
+                if (activeTeamIds.contains(team.getId())) {
+                    ranking.add(new TourneyTeamSorter(team.getId(), team.getStatistics(), matchIds));
+                }
             }
 
             ranking = ranking.stream().sorted().collect(Collectors.toList());
@@ -122,13 +130,26 @@ public class KoRound implements Serializable {
 
     }
 
-    public List<TourneyTeam> findAdvancingTeams() throws Exception {
-        if(!isFinished()) {
-            throw new Exception("Ko Round is not finished!");
+    public List<TourneyTeam> findAdvancingTeams(List<TourneyTeam> activeTeams) {
+        if (!isFinished()) {
+            throw new IllegalStateException("The knockout round is still in progress.");
         }
-        return getWinnersOfCurrentKoRound();
-    }
 
+        Set<Integer> activeTeamIds = activeTeams.stream().map(TourneyTeam::getId).collect(Collectors.toSet());
+        if (!isFinal()) {
+            return getWinnersOfCurrentKoRound(activeTeamIds);
+        }
+
+        Map<Integer, TourneyTeam> finalists = new LinkedHashMap<>();
+        matchesDone.stream().flatMap(match -> match.getTeams().stream())
+                .filter(team -> activeTeamIds.contains(team.getId()))
+                .forEach(team -> finalists.putIfAbsent(team.getId(), team));
+        List<TourneyTeam> winners = new ArrayList<>();
+        if (!finalists.isEmpty()) {
+            winners.add(Tournament.getInstance().findWinner(new ArrayList<>(finalists.values()), new ArrayList<>(matchesDone)));
+        }
+        return winners;
+    }
 
     public List<String> getMaps() {
         return roundStructure.getMaps();

@@ -6,7 +6,7 @@
       "number_of_individual_games": 4,
       "teams_per_game": 8,
       "teams_proceeding_per_game": 6,
-      "shuffle_teams:": true,
+      "shuffle_teams": true,
       "rematch": false,
       "maps": [
         "road_8_1",
@@ -20,7 +20,7 @@
       "number_of_individual_games": 4,
       "teams_per_game": 6,
       "teams_proceeding_per_game": 1,
-      "shuffle_teams:": true,
+      "shuffle_teams": true,
       "rematch": false,
       "maps": [
         "castles_6_1",
@@ -34,7 +34,7 @@
       "number_of_individual_games": 1,
       "teams_per_game": 4,
       "is_final": true,
-      "shuffle_teams:": true,
+      "shuffle_teams": true,
       "rematch": false,
       "maps": [
         "dream_4_1"

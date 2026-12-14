@@ -27,4 +27,8 @@ public class KoStageRoundStructure {
     private boolean rematch;
 
     private List<String> maps;
+
+    public long teamCapacity() {
+        return (long) numberOfIndividualGames * teamsPerGame;
+    }
 }

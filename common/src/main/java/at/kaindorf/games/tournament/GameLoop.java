@@ -4,17 +4,13 @@ import at.kaindorf.games.BedwarsRel;
 import at.kaindorf.games.game.Game;
 import at.kaindorf.games.game.GameState;
 import at.kaindorf.games.game.Team;
-import at.kaindorf.games.leaderboard.leaderboards.KoLeaderboard;
 import at.kaindorf.games.tournament.models.CurrentState;
 import at.kaindorf.games.tournament.models.TourneyGameStatistic;
 import at.kaindorf.games.tournament.models.TourneyKoMatch;
 import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.models.TourneyPlayer;
 import at.kaindorf.games.tournament.models.TourneyTeam;
-import at.kaindorf.games.tournament.models.structure.TournamentStructure;
-import at.kaindorf.games.tournament.rounds.GroupStage;
 import at.kaindorf.games.tournament.rounds.KoRound;
-import at.kaindorf.games.tournament.rounds.KoStage;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import java.util.ArrayList;
@@ -25,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 public class GameLoop extends BukkitRunnable {
@@ -36,19 +33,18 @@ public class GameLoop extends BukkitRunnable {
 
     @Override
     public void run() {
-        try  {
+        try {
             tournament.identifyOnlinePlayers();
-            GroupStage groupStage = tournament.getGroupStage();
-            KoStage koStage = tournament.getKoStage();
-
 
             CurrentState newState = tournament.getCurrentState();
-            switch(tournament.getCurrentState()) {
+            switch (tournament.getCurrentState()) {
                 case NOT_STARTED:
                     newState = CurrentState.KO_STAGE_INIT;
+                    break;
                 case WAIT_FOR_ADMIN:
                     // wait until all players are ready, before proceeding to the next round
-                    if(tournament.isProceedFromUserWait()) {
+                    if (tournament.isProceedFromUserWait()) {
+                        tournament.setProceedFromUserWait(false);
                         newState = CurrentState.KO_STAGE_NEW_ROUND;
                     }
                     break;
@@ -57,29 +53,30 @@ public class GameLoop extends BukkitRunnable {
                 case TRANSITION:
                     throw new UnsupportedOperationException("No implemented yet"); // TODO: implement Group Stage
                 case KO_STAGE_INIT:
-                    tournament.setRemainingTeams(tournament.getAllTeams()); // we can do this because we skip group stage, normally find advancing teams from group stage
+                    tournament.setRemainingTeams(new ArrayList<>(tournament.getAllTeams()));
                     newState = CurrentState.KO_STAGE_NEW_ROUND;
                     break;
                 case KO_STAGE_NEW_ROUND:
-                    tournament.generateNewRoundKoMatches(tournament.getRemainingTeams());
-                    newState = CurrentState.KO_STAGE;
+                    if (tournament.getRemainingTeams().isEmpty()) {
+                        newState = CurrentState.END;
+                    } else {
+                        tournament.generateNewRoundKoMatches(tournament.getRemainingTeams());
+                        newState = CurrentState.KO_STAGE;
+                    }
                     break;
                 case KO_STAGE:
-                    KoRound currentKoRound = koStage.getCurrentKoRound();
-                    if(currentKoRound.isFinished()) {
-                        tournament.setRemainingTeams(currentKoRound.findAdvancingTeams());
-
-                        if(currentKoRound.isFinal()) {
-                            newState = CurrentState.END;
-                        } else {
-                            newState = CurrentState.WAIT_FOR_ADMIN;
-                        }
+                    KoRound currentKoRound = tournament.getKoStage().getCurrentKoRound();
+                    if (currentKoRound.isFinished()) {
+                        List<TourneyTeam> advancingTeams = currentKoRound.findAdvancingTeams(tournament.getAllTeams());
+                        tournament.setRemainingTeams(advancingTeams);
+                        newState = currentKoRound.isFinal() || advancingTeams.isEmpty()
+                                ? CurrentState.END : CurrentState.WAIT_FOR_ADMIN;
                     } else {
                         scheduleKoRound(currentKoRound, getWaitingGames(currentKoRound.getMaps()));
                     }
                     break;
                 case END:
-                    tournament.announceWinner(); // end gameloop and announce winner
+                    tournament.announceWinner();
                     return;
             }
 
@@ -95,7 +92,8 @@ public class GameLoop extends BukkitRunnable {
 
 
         } catch (Exception e) {
-            e.printStackTrace();
+            BedwarsRel.getInstance().getLogger().log(Level.SEVERE, "Tournament stopped in state " + tournament.getCurrentState(), e);
+            tournament.abort();
         }
     }
 

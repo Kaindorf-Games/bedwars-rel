@@ -22,7 +22,7 @@ public class ShowCurrentTournamentStateCommand extends BaseCommand implements IC
             return false;
         }
 
-        sender.sendMessage(ChatColor.GREEN + BedwarsRel._l("tourney.info.currentstate") + ": " + Tournament.getInstance().getCurrentState());
+        sender.sendMessage(ChatColor.GREEN + "Tournament state is " + Tournament.getInstance().getCurrentState());
         return true;
     }
 

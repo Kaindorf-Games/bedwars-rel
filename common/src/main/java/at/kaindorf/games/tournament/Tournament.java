@@ -1,7 +1,6 @@
 package at.kaindorf.games.tournament;
 
 import at.kaindorf.games.BedwarsRel;
-import at.kaindorf.games.events.TournamentStartEvent;
 import at.kaindorf.games.exceptions.exist.TournamentEntityExistsException;
 import at.kaindorf.games.exceptions.exist.TourneyPlayerExistsException;
 import at.kaindorf.games.exceptions.exist.TourneyTeamExistsException;
@@ -19,7 +18,6 @@ import com.google.common.collect.ImmutableMap;
 import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.SneakyThrows;
 import net.md_5.bungee.api.ChatColor;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -156,11 +154,10 @@ public class Tournament {
     Bukkit.getLogger().info("Players: " + ps);
   }
 
-  public void generateNewRoundKoMatches(List<TourneyTeam> teams) throws Exception {
-    if (koStage == null) {
-      koStage = new KoStage(tournamentStructure);
-    }
-    koStage.generateNewRoundOfKoStage(teams);
+  public void generateNewRoundKoMatches(List<TourneyTeam> teams) {
+    KoStage stage = koStage == null ? new KoStage(tournamentStructure) : koStage;
+    stage.generateNewRoundOfKoStage(teams);
+    koStage = stage;
   }
 
   private void finish() {
@@ -173,7 +170,8 @@ public class Tournament {
 
   public void announceWinner() {
     finish();
-    if(remainingTeams.size() > 1) {
+    if (remainingTeams.size() != 1) {
+      Bukkit.getLogger().info("Tournament ended without a winner. Remaining teams: " + remainingTeams.size());
       return;
     }
 
@@ -232,6 +230,13 @@ public class Tournament {
     return allTeams.stream().filter(t -> t.getPlayers().stream().map(p -> UUID.fromString(p.getUuid())).anyMatch(p -> p.compareTo(player.getUniqueId()) == 0)).findFirst();
   }
 
+  void abort() {
+    finish();
+    currentState = CurrentState.NOT_STARTED;
+    proceedFromUserWait = false;
+    stopTournamentGames();
+  }
+
   private void stopTournamentGames() {
     for (Game game : new ArrayList<>(BedwarsRel.getInstance().getGameManager().getGames())) {
       if (game.getMatch() != null && game.stop()) {
@@ -253,6 +258,7 @@ public class Tournament {
 
     TourneyTeam team = optional.get();
     this.allTeams.remove(team);
+    this.remainingTeams.removeIf(remainingTeam -> remainingTeam.getId() == team.getId());
     TourneyTeam.usedShortNames.remove(team.getShortname());
 
     // remove from the group
@@ -266,7 +272,7 @@ public class Tournament {
     if (groupStage != null) {
       matches.addAll(groupStage.getMatchesToDo());
     }
-    if (koStage != null) {
+    if (koStage != null && koStage.getCurrentKoRound() != null) {
       matches.addAll(koStage.getCurrentKoRound().getMatchesTodo());
     }
 

@@ -32,11 +32,15 @@ public class AddTournamentTeamsCommand extends BaseCommand implements ICommand {
   @Override
   public boolean execute(CommandSender sender, ArrayList<String> args) {
     Tournament tourney = Tournament.getInstance();
-    tourney.clear();
 
     if (!sender.hasPermission("tourney." + this.getPermission())) {
       ChatWriter.wrongPermissionMessage(sender);
       return false;
+    }
+
+    if (tourney.isTournamentRunning()) {
+      sender.sendMessage(ChatColor.RED + BedwarsRel._l("tourney.errors.tournamentalreadyrunning"));
+      return true;
     }
 
     if(args.size() == 0) {
@@ -62,6 +66,7 @@ public class AddTournamentTeamsCommand extends BaseCommand implements ICommand {
     JSONObject teams = (JSONObject) obj;
     JSONArray teamsList = (JSONArray) teams.get("teams");
 
+    tourney.clear();
     try {
       for (Object teamObj : teamsList) {
 

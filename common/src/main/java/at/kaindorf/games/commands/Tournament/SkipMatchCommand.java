@@ -100,10 +100,11 @@ public class SkipMatchCommand extends BaseCommand {
   }
 
   private void skipID(CommandSender sender, int id) {
-    GroupStage gs = Tournament.getInstance().getGroupStage();
-    KoStage ks = Tournament.getInstance().getKoStage();
+    Tournament tournament = Tournament.getInstance();
+    GroupStage gs = tournament.getGroupStage();
+    KoStage ks = tournament.getKoStage();
 
-    if (!gs.isFinished()) {
+    if (tournament.getCurrentState() == CurrentState.GROUP_STAGE) {
       // removes match from to do list
       Optional<TourneyGroupMatch> match = gs.getMatchesToDo().stream().filter(m -> m.getId() == id).findFirst();
       gs.setMatchesToDo(gs.getMatchesToDo().stream().filter(m -> m.getId() != id).collect(Collectors.toList()));
@@ -119,7 +120,7 @@ public class SkipMatchCommand extends BaseCommand {
         gs.addDoneMatch(match.get()); // add skipped match to done matches and add Statistics object to each team
       }
       verifyIfMatchIsRunning(gs.getMatchesToDo().stream().map(m -> (TourneyMatch) m).collect(Collectors.toList()), id, sender);
-    } else if (gs.isFinished() && ks != null) {
+    } else if (tournament.getCurrentState() == CurrentState.KO_STAGE) {
       // removes match from to do list
       Optional<TourneyKoMatch> match = ks.getCurrentKoRound().getMatchesTodo().stream().filter(m ->m.getId() == id).findFirst();
       ks.getCurrentKoRound().setMatchesTodo(ks.getCurrentKoRound().getMatchesTodo().stream().filter(m -> m.getId() != id).collect(Collectors.toList()));

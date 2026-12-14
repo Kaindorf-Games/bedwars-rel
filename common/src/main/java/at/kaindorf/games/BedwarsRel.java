@@ -81,7 +81,7 @@ public class BedwarsRel extends JavaPlugin {
     @Getter
     private Mode mode = Mode.TOURNAMENT;
     @Getter
-    private final boolean isDevMode = false;
+    private final boolean isDevMode = true;
     @Getter
     @Setter
     private LeaderboardBase activeLeaderboard = null;
@@ -815,6 +815,10 @@ public class BedwarsRel extends JavaPlugin {
     @SneakyThrows
     public void loadTournamentProps() {
         TourneyProperties.readTourneyProperties();
+        String defaultTournamentFile = "tournament/tournament.json";
+        if (!new File(this.getDataFolder(), defaultTournamentFile).exists()) {
+            this.saveResource(defaultTournamentFile, false);
+        }
     }
 
     private void registerBugsnag() {

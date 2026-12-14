@@ -4,6 +4,7 @@ import at.kaindorf.games.BedwarsRel;
 import at.kaindorf.games.commands.BaseCommand;
 import at.kaindorf.games.commands.ICommand;
 import at.kaindorf.games.tournament.Tournament;
+import at.kaindorf.games.tournament.models.CurrentState;
 import at.kaindorf.games.utils.ChatWriter;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -22,8 +23,14 @@ public class ProceedFromUserWaitCommand extends BaseCommand implements ICommand 
             return false;
         }
 
-        Tournament.getInstance().setProceedFromUserWait(true);
-        sender.sendMessage(ChatColor.GREEN + BedwarsRel._l("tourney.info.proceedwait"));
+        Tournament tournament = Tournament.getInstance();
+        if (!tournament.isTournamentRunning() || tournament.getCurrentState() != CurrentState.WAIT_FOR_ADMIN) {
+            sender.sendMessage(ChatColor.RED + "The tournament is not waiting for admin approval.");
+            return true;
+        }
+
+        tournament.setProceedFromUserWait(true);
+        sender.sendMessage(ChatColor.GREEN + "The next knockout round is queued.");
         return true;
     }
 
