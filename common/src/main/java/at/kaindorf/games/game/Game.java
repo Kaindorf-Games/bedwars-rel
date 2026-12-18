@@ -8,6 +8,7 @@ import at.kaindorf.games.shop.Specials.SpecialItem;
 import at.kaindorf.games.statistics.PlayerStatistic;
 import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.TourneyGameStatistic;
+import at.kaindorf.games.tournament.models.TourneyKoMatch;
 import at.kaindorf.games.tournament.models.TourneyMatch;
 import at.kaindorf.games.tournament.models.TourneyTeam;
 import at.kaindorf.games.utils.ChatWriter;
@@ -42,6 +43,7 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Data
 public class Game {
@@ -796,6 +798,7 @@ public class Game {
             this.dropTargetBlock(block);
         }
 
+        this.recordKoElimination(bedDestroyTeam);
         if (BedwarsRel.getInstance().isLeaderboardActive() && BedwarsRel.getInstance().getActiveLeaderboard() instanceof GroupLeaderboard) {
             GroupLeaderboard leaderboard = (GroupLeaderboard) BedwarsRel.getInstance().getActiveLeaderboard();
             leaderboard.addAttribute(String.valueOf(p.getUniqueId()), "Beds Destroyed");
@@ -932,6 +935,31 @@ public class Game {
 
     public boolean isOverSet() {
         return this.isOver;
+    }
+
+    void recordKoElimination(Team team) {
+        if (!(this.match instanceof TourneyKoMatch) || this.state != GameState.RUNNING
+                || this.isStopping || this.cycle.isEndGameRunning() || team == null
+                || team.hasLivingPlayers() || !team.isDead(this)) {
+            return;
+        }
+
+        TourneyKoMatch koMatch = (TourneyKoMatch) this.match;
+        koMatch.getTeams().stream()
+                .filter(entrant -> this.getTeam(entrant.getTeamColor()) == team)
+                .findFirst()
+                .ifPresent(entrant -> koMatch.recordElimination(entrant.getId()));
+    }
+
+    void recordKoResult(List<Team> survivingTeams) {
+        if (this.match instanceof TourneyKoMatch) {
+            TourneyKoMatch koMatch = (TourneyKoMatch) this.match;
+            List<Integer> survivingTeamIds = koMatch.getTeams().stream()
+                    .filter(entrant -> survivingTeams.contains(this.getTeam(entrant.getTeamColor())))
+                    .map(TourneyTeam::getId)
+                    .collect(Collectors.toList());
+            koMatch.recordResult(survivingTeamIds);
+        }
     }
 
     public boolean isProtected(Player player) {
@@ -1354,6 +1382,7 @@ public class Game {
                 }
             }
             team.removePlayer(p);
+            this.recordKoElimination(team);
         }
 
         BedwarsRel.getInstance().getGameManager().removeGamePlayer(p);
@@ -1868,6 +1897,9 @@ public class Game {
             this.match = null;
             stoppedMatch.setAborted(true);
             stoppedMatch.setGame(null);
+            if (stoppedMatch instanceof TourneyKoMatch) {
+                ((TourneyKoMatch) stoppedMatch).clearResult();
+            }
             for (TourneyTeam team : stoppedMatch.getTeams()) {
                 if (team.getGame() == this) {
                     team.setGame(null);

@@ -80,27 +80,25 @@ public class KoRound implements Serializable {
             if (roundStructure.isRematch() && match.getRematch() == null) {
                 continue;
             }
-            List<Integer> matchIds = new LinkedList<>();
-            matchIds.add(match.getId());
-            if (match.getRematch() != null) {
-                matchIds.add(match.getRematch().getId());
-            }
-            List<TourneyTeamSorter> ranking = new LinkedList<>();
+            TourneyKoMatch original = match.getRematch();
+            List<Integer> matchIds = original == null ? Collections.singletonList(match.getId())
+                    : Arrays.asList(match.getId(), original.getId());
+            TourneyKoMatch result = match.hasResult() || original == null ? match : original;
+            Comparator<TourneyTeamSorter> standings = Comparator
+                    .comparingInt((TourneyTeamSorter team) -> result.getPlacement(team.getId()))
+                    .thenComparing(Comparator.naturalOrder());
+            Map<Integer, TourneyTeam> eligible = new LinkedHashMap<>();
             for (TourneyTeam team : match.getTeams()) {
                 if (activeTeamIds.contains(team.getId())) {
-                    ranking.add(new TourneyTeamSorter(team.getId(), team.getStatistics(), matchIds));
+                    eligible.put(team.getId(), team);
                 }
             }
-
-            ranking = ranking.stream().sorted().collect(Collectors.toList());
-            for (int i = 0; i < ranking.size(); i++) {
-                if (i >= qualifiedForNextKoRound) {
-                    break;
-                }
-                int teamId = ranking.get(i).getId();
-                qualifiedTeams.add(match.getTeams().stream().filter(t -> t.getId() == teamId).findFirst().orElse(null));
-            }
-
+            eligible.values().stream()
+                    .map(team -> new TourneyTeamSorter(team.getId(), team.getStatistics(), matchIds))
+                    .sorted(standings)
+                    .limit(qualifiedForNextKoRound)
+                    .map(team -> eligible.get(team.getId()))
+                    .forEach(qualifiedTeams::add);
         }
         return qualifiedTeams;
     }

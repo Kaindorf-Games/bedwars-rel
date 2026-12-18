@@ -198,6 +198,10 @@ public class Team implements ConfigurationSerializable {
     return players;
   }
 
+  boolean hasLivingPlayers() {
+    return this.getPlayers().stream().anyMatch(player -> !player.isDead());
+  }
+
   public boolean isDead(Game game) {
     Material targetMaterial = game.getTargetMaterial();
 

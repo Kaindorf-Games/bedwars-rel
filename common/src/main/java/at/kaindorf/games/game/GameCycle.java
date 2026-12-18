@@ -9,6 +9,7 @@ import at.kaindorf.games.shop.Specials.SpecialItem;
 import at.kaindorf.games.statistics.PlayerStatistic;
 import at.kaindorf.games.tournament.Tournament;
 import at.kaindorf.games.tournament.models.TourneyGameStatistic;
+import at.kaindorf.games.tournament.models.TourneyKoMatch;
 import at.kaindorf.games.tournament.models.TourneyTeam;
 import at.kaindorf.games.utils.ChatWriter;
 import at.kaindorf.games.utils.SoundMachine;
@@ -36,20 +37,24 @@ public abstract class GameCycle {
     }
 
     public void checkGameOver() {
-        if (!BedwarsRel.getInstance().isEnabled() || this.game.getState() != GameState.RUNNING || this.game.isStopping()) {
+        if (!BedwarsRel.getInstance().isEnabled() || this.game.getState() != GameState.RUNNING
+                || this.game.isStopping() || this.isEndGameRunning()) {
             return;
         }
 
-        Team winner = this.getGame().isOver();
+        if (this.game.isOverSet() && this.game.getMatch() instanceof TourneyKoMatch) {
+            List<Team> survivingTeams = this.game.getPlayingTeams().stream()
+                    .filter(Team::hasLivingPlayers)
+                    .collect(Collectors.toList());
+            this.runGameOver(survivingTeams);
+            return;
+        }
+
+        Team winner = this.game.isOver();
         if (winner != null) {
-            if (!this.isEndGameRunning()) {
-                this.runGameOver(winner);
-            }
-        } else {
-            if ((this.getGame().getTeamPlayers().size() == 0 || this.getGame().isOverSet())
-                    && !this.isEndGameRunning()) {
-                this.runGameOver(null);
-            }
+            this.runGameOver(Collections.singletonList(winner));
+        } else if (this.game.getTeamPlayers().isEmpty() || this.game.isOverSet()) {
+            this.runGameOver(Collections.emptyList());
         }
     }
 
@@ -122,6 +127,7 @@ public abstract class GameCycle {
         }
 
         Team deathTeam = this.getGame().getPlayerTeam(player);
+        this.game.recordKoElimination(deathTeam);
         boolean teamIsDead = deathTeam.isDead(this.getGame());
 
         // Add Final Kill to TourneyTeamStatistics
@@ -329,13 +335,16 @@ public abstract class GameCycle {
     }
 
     @SuppressWarnings("unchecked")
-    private void runGameOver(Team winner) {
+    private void runGameOver(List<Team> survivingTeams) {
+        Team winner = survivingTeams.size() == 1 ? survivingTeams.get(0) : null;
         BedwarsGameOverEvent overEvent = new BedwarsGameOverEvent(this.getGame(), winner);
         BedwarsRel.getInstance().getServer().getPluginManager().callEvent(overEvent);
 
         if (overEvent.isCancelled()) {
             return;
         }
+
+        this.game.recordKoResult(survivingTeams);
 
         // Leaderboard Stats
         if (BedwarsRel.getInstance().isLeaderboardActive() && BedwarsRel.getInstance().getActiveLeaderboard() instanceof GroupLeaderboard && winner != null) {
